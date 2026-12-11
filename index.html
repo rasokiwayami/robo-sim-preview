@@ -169,6 +169,7 @@
 </div>
 
 <script src="replay.js"></script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 <script src="court.js"></script>
 <script>
 // ================= コート =================
@@ -360,7 +361,7 @@ const placeName = a => NAMES[a.replace(/_\d$/, '')] || a;
 function onLog(node, msg) {
   let m;
   if (Y27) {
-    if (node === 'goto_node' && (m = msg.match(/^行き先: (\S+)/))) say(destName(m[1]) + 'へ移動しています', '道（黄色の点線）を計算し、それに沿って4つの車輪を回しています。経路計算と足回りは2026年のコードのままです。');
+    if (node === 'goto_node' && (m = msg.match(/^行き先: (\S+)/))) say(destName(m[1]) + 'へ移動しています', '道（黄色の線）を計算し、それに沿って4つの車輪を回しています。経路計算と足回りは2026年のコードのままです。');
     else if (node === 'goto_node' && msg === '着きました') { recording = false; say('着きました', '次の行き先を押してください。'); }
     else if (node === 'route_generation_node' && /No Route Found/.test(msg)) { recording = false; say('道が見つかりませんでした', 'いまの位置か行き先が、地図の「入れない所」に近すぎる可能性があります。', 'stop'); }
     return;
@@ -368,7 +369,7 @@ function onLog(node, msg) {
   if (node === 'route_generation_node' && (m = msg.match(/Generated route to (\S+)/))) {
     const goal = m[1], k = goal.startsWith('head_rack') ? 0 : goal === 'assembly' ? 2 : goal.startsWith('rack') ? 5 : 4;
     setStep(k); code(k === 0 ? 'toRack' : k === 2 ? 'toAsm' : 'mf');
-    say(placeName(goal) + 'へ移動しています', '道（黄色の点線）を計算し、それに沿って4つの車輪を回しています。赤い線は車輪が床を押す向きと強さです。');
+    say(placeName(goal) + 'へ移動しています', '道（黄色の線）を計算し、それに沿って4つの車輪を回しています。赤い線は車輪が床を押す向きと強さです。');
   } else if (node === 'route_generation_node' && /No Route Found/.test(msg)) {
     setStep(Math.max(cur, 4), true); code('mf');
     say('MFの手前で止まりました', 'MF（段差の区画）の進み方は、実機では操作画面からブックの配置を入力して決めます。この画面では未入力なので、区画を飛ばそうとして道が見つかりません。段差を越える動きは、まだ計算に入れていません。', 'stop');
@@ -499,7 +500,7 @@ const destName = key => (PLACES.find(p => p[5] === key) || [key])[0];
 if (Y27) {
   document.body.classList.add('y27');
   document.getElementById('title').textContent = '2027年のコート';
-  document.getElementById('lead').textContent = 'NHK学生ロボコン2027のコート（同じ仕様の予定のABUロボコン2027の寸法図から作成）の上で、2026年の経路計算と足回りのコードをそのまま動かしています。行き先を押すと、自動のロボット（赤側）がそこへ走ります。ここで動いているのは、手元のPCで実際にコードを走らせた記録の再生です。';
+  document.getElementById('lead').textContent = 'NHK学生ロボコン2027のコート（同じ仕様の予定のABUロボコン2027の寸法図から作成）の上で、2026年の経路計算と足回りのコードをそのまま動かしています。行き先を押すと、自動のロボット（赤側）がそこへ走ります。ここで動いているのは、手元のPCで実際にコードを走らせた記録の再生です。3Dのコートは公式の付録の寸法どおりで、ロボットの形だけは分からないので箱で描いています。ドラッグで回せます。';
   document.getElementById('chartcap').textContent = '縦：行き先までの残りの距離（mm）　横：走り出してからの秒数';
   say('行き先を待っています', '下の行き先を押すと走り出します。');
   const gotoPub = new ROSLIB.Topic({ ros, name: '/sim/goto', messageType: 'std_msgs/msg/String' }), dv = document.getElementById('dests');
@@ -521,5 +522,6 @@ const sens = {}, sensPub = new ROSLIB.Topic({ ros, name: '/sim/sensors', message
 });
 setInterval(() => sensPub.publish(new ROSLIB.Message({ data: JSON.stringify(sens) })), 200);
 </script>
+<script type="module" src="view3d.js"></script>
 </body>
 </html>
