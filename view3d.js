@@ -151,7 +151,7 @@ function pushTrail(x, y) {
 }
 
 // ---- 位置を受け取る ----
-const ros = new ROSLIB.Ros({});
+const ros = new ROSLIB.Ros({ url: 'ws://' + location.hostname + ':9090' });   // 公開版（記録の再生）では url は使わない
 let pose = null;
 new ROSLIB.Topic({ ros, name: '/sim/view' }).subscribe(m => {
   const v = m.data.split(',').map(Number); pose = { x: v[0], y: v[1], th: v[2] }; pushTrail(v[0], v[1]);
