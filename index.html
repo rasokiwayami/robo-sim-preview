@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>R2 シミュレーション</title>
+<style>
+  :root {
+    --paper: #f5f3ee; --card: #ffffff; --ink: #161a22; --sub: #646b7a; --line: #e2dfd7;
+    --blue: #1f5eff; --blue-soft: #e6edff; --amber: #f0a202; --green: #1c9a5e; --red: #d8433b;
+    --code-bg: #15171c; --code-ink: #d7dae0; --code-dim: #6b7280;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; background: var(--paper); color: var(--ink);
+         display: grid; grid-template-columns: auto minmax(330px, 400px) minmax(380px, 1fr); gap: 18px; padding: 18px; overflow: hidden; }
+  .col { min-height: 0; display: flex; flex-direction: column; }
+
+  /* コート */
+  #court { background: var(--card); border-radius: 14px; padding: 12px; box-shadow: 0 1px 2px rgba(20,24,34,.06), 0 8px 24px rgba(20,24,34,.06); }
+  canvas { display: block; border-radius: 8px; }
+  .legend { font-size: 11.5px; color: var(--sub); margin-top: 10px; display: flex; gap: 14px; flex-wrap: wrap; padding: 0 4px; }
+  .legend i { display: inline-block; width: 16px; height: 4px; margin-right: 5px; vertical-align: 3px; border-radius: 2px; }
+  .legend i.box { height: 10px; vertical-align: -1px; }
+
+  /* 中央 */
+  header h1 { font-size: 19px; margin: 0; letter-spacing: .01em; display: flex; align-items: center; gap: 10px; }
+  header p { font-size: 12.5px; color: var(--sub); margin: 6px 0 16px; line-height: 1.6; }
+  #conn { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 20px; background: #fbe7e5; color: #a3302a; }
+  #conn.ok { background: #e2f4ea; color: #15734a; }
+  #now { background: var(--card); border-radius: 14px; padding: 16px 18px 16px 22px; position: relative; box-shadow: 0 1px 2px rgba(20,24,34,.06), 0 8px 24px rgba(20,24,34,.06); }
+  #now::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 5px; border-radius: 0 4px 4px 0; background: var(--blue); transition: background .3s; }
+  #now.stop::before { background: var(--red); } #now.wait::before { background: var(--amber); }
+  #now .lab { font-size: 11.5px; color: var(--sub); letter-spacing: .04em; }
+  #now .txt { font-size: 23px; font-weight: 700; margin-top: 4px; line-height: 1.35; }
+  #now .why { font-size: 13px; color: #3b4252; margin-top: 6px; line-height: 1.65; min-height: 42px; }
+  .btns { margin: 16px 0 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button { font: inherit; font-size: 14px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); cursor: pointer; transition: transform .05s, background .15s; }
+  button:active { transform: translateY(1px); }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; font-size: 16px; padding: 12px 28px; box-shadow: 0 4px 12px rgba(31,94,255,.28); }
+  button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  label.pick { font-size: 12.5px; color: var(--sub); margin-left: auto; }
+  select { font: inherit; font-size: 13px; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
+  ol#steps { list-style: none; padding: 0; margin: 14px 0 0; position: relative; }
+  ol#steps li { padding: 9px 10px; border-radius: 10px; font-size: 14px; color: #9aa0ac; display: flex; gap: 12px; align-items: center; transition: background .25s, color .25s; }
+  ol#steps li .n { width: 24px; height: 24px; border-radius: 50%; background: #dcd9d1; color: #fff; text-align: center; font-size: 12px; font-weight: 700; line-height: 24px; flex: 0 0 auto; transition: background .25s; }
+  ol#steps li.done { color: #3b4252; } ol#steps li.done .n { background: var(--green); }
+  ol#steps li.cur { background: var(--blue-soft); color: var(--ink); font-weight: 700; } ol#steps li.cur .n { background: var(--blue); box-shadow: 0 0 0 4px rgba(31,94,255,.18); }
+  ol#steps li.fail { background: #fbe7e5; color: var(--ink); font-weight: 700; } ol#steps li.fail .n { background: var(--red); }
+  details { margin-top: 14px; font-size: 12.5px; }
+  summary { cursor: pointer; color: var(--sub); padding: 6px 2px; }
+  h2 { font-size: 11.5px; color: var(--sub); margin: 12px 0 4px; font-weight: 600; letter-spacing: .04em; }
+  .num { font-variant-numeric: tabular-nums; font-size: 13px; line-height: 1.7; }
+  #log { font: 11px/1.55 ui-monospace, "SF Mono", Menlo, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; height: 130px; overflow: auto; white-space: pre-wrap; }
+  #sensors button { padding: 4px 8px; font-size: 11.5px; margin: 2px; border-radius: 7px; }
+  .hint { font-size: 11.5px; color: var(--sub); line-height: 1.6; }
+  #mid { overflow: auto; padding-right: 2px; }
+
+  #dests { display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  #dests button { text-align: left; padding: 12px 14px; font-size: 14px; }
+  #dests button.cur { background: var(--blue-soft); border-color: var(--blue); font-weight: 700; }
+  body.y27 #steps, body.y27 .pick, body.y27 #b_start { display: none; }
+  body.y27 #dests { display: grid; }
+
+  /* 調整 */
+  #tune { background: var(--card); border-radius: 14px; padding: 14px 16px 12px; margin-top: 14px; box-shadow: 0 1px 2px rgba(20,24,34,.06), 0 8px 24px rgba(20,24,34,.06); }
+  #tune .top { display: flex; align-items: baseline; gap: 8px; }
+  #tune .top b { font-size: 14px; } #tune .top span { font-size: 11.5px; color: var(--sub); }
+  #tune .top button { margin-left: auto; padding: 4px 10px; font-size: 11.5px; border-radius: 14px; }
+  .grp { font-size: 11.5px; color: var(--sub); letter-spacing: .04em; margin: 10px 0 2px; font-weight: 600; }
+  .sl { display: grid; grid-template-columns: 92px 1fr 52px; align-items: center; gap: 10px; height: 30px; }
+  .sl label { font-size: 12.5px; } .sl output { font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .sl output.chg { color: var(--blue); }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: transparent; margin: 0; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: #dcd9d1; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--blue); margin-top: -8px; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(20,24,34,.3); }
+  #chart { display: block; width: 100%; height: 120px; margin-top: 10px; }
+  .chartcap { font-size: 11.5px; color: var(--sub); display: flex; gap: 14px; margin-top: 4px; flex-wrap: wrap; }
+  .chartcap i { display: inline-block; width: 16px; height: 3px; margin-right: 5px; vertical-align: 3px; border-radius: 2px; }
+  #tune .note { font-size: 11.5px; color: var(--sub); line-height: 1.6; margin-top: 8px; }
+
+  /* タブレットなど幅が狭いとき：縦に並べる */
+  @media (max-width: 1150px) {
+    html, body { height: auto; }
+    body { grid-template-columns: 1fr; overflow: auto; }
+    #court { width: fit-content; margin: 0 auto; }
+    #mid { overflow: visible; }
+    .code.small, .code.big { flex: none; max-height: 420px; }
+    button { padding: 12px 18px; }
+  }
+
+  /* コード */
+  #codecol { gap: 14px; }
+  .coltitle { font-size: 11.5px; color: var(--sub); letter-spacing: .04em; margin: 2px 2px -4px; }
+  .code { background: var(--code-bg); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; box-shadow: 0 8px 24px rgba(20,24,34,.14); }
+  .code.small { flex: 0 1 34%; } .code.big { flex: 1 1 66%; }
+  .code .head { padding: 11px 14px 10px; border-bottom: 1px solid #262a33; }
+  .code .role { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: #8fb0ff; }
+  .code .cap { font-size: 13.5px; color: #f1f2f4; margin-top: 4px; line-height: 1.55; }
+  .code .file { font: 11px ui-monospace, "SF Mono", Menlo, monospace; color: var(--code-dim); margin-top: 5px; }
+  .code pre { margin: 0; padding: 10px 0 14px; overflow: auto; flex: 1; font: 12px/1.6 ui-monospace, "SF Mono", Menlo, monospace; color: var(--code-ink); tab-size: 2; }
+  .code pre .ln { display: block; padding: 0 14px 0 0; white-space: pre; }
+  .code pre .ln::before { content: attr(data-n); display: inline-block; width: 46px; padding-right: 12px; text-align: right; color: #454b57; user-select: none; }
+  .code pre .c { color: #7f9a80; } .code pre .k { color: #c792ea; } .code pre .s { color: #e6c07b; } .code pre .d { color: #f78c6c; } .code pre .hl { color: #82aaff; }
+  .code.flash .head { animation: flash .9s ease-out; }
+  @keyframes flash { from { background: #24345f; } to { background: transparent; } }
+  @media (prefers-reduced-motion: reduce) { .code.flash .head { animation: none; } }
+  #codecol, #tune, #b_stop { display: none !important; }
+  body { grid-template-columns: auto minmax(330px, 440px) !important; justify-content: center; }
+  #court { width: fit-content; }
+</style>
+</head>
+<body>
+
+<div class="col">
+  <div id="court">
+    <canvas id="cv"></canvas>
+    <div class="legend">
+      <span><i style="background:var(--amber)"></i>計画した経路</span>
+      <span><i style="background:#8db4ff"></i>走った跡</span>
+      <span><i style="background:var(--red)"></i>車輪の力</span>
+      <span><i class="box" style="background:#e4e1d9"></i>入れない所</span>
+      <button id="b_view" style="margin-left:auto;padding:4px 10px;font-size:11.5px;border-radius:14px">全体を見る</button>
+    </div>
+  </div>
+</div>
+
+<div class="col" id="mid">
+  <header>
+    <h1><span id="title">R2 シミュレーション</span> <span id="conn">未接続</span></h1>
+    <p id="lead">2026年のR2のコードをそのまま動かしています。機体と基板だけを計算で置き換えました。右には、いま動いているコードが出ます。</p>
+  </header>
+
+  <div id="now"><div class="lab">いまロボットがしていること</div><div class="txt" id="nowtxt">開始を待っています</div><div class="why" id="nowwhy">「スタート」を押すと自動で走り出します。</div></div>
+
+  <div class="btns">
+    <button class="primary" id="b_start">スタート</button>
+    <button id="b_stop">止める</button>
+    <button id="b_reset">最初から</button>
+    <label class="pick">ヘッドの位置 <select id="head"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+  </div>
+
+  <ol id="steps"></ol>
+  <div id="dests"></div>
+
+  <div id="tune">
+    <div class="top"><b>調整</b><span>動かすと、走っている最中でもすぐ効きます</span><button id="b_def">元の値に戻す</button></div>
+    <div id="sliders"></div>
+    <canvas id="chart"></canvas>
+    <div class="chartcap"><span><i style="background:var(--blue)"></i>今回</span><span><i style="background:#b9bdc6"></i>前回</span><span id="chartcap">縦：ヘッドの棚までの残りの距離（mm）　横：走り出してからの秒数</span></div>
+    <div class="note">この計算には機体の重さと床の滑りが入っていません。強くしすぎたときの行き過ぎや振動は出ないので、実機の調整の代わりにはなりません。</div>
+  </div>
+
+  <details>
+    <summary>くわしく見る（位置、車輪への指令、センサー、ログ）</summary>
+    <h2>位置</h2><div class="num" id="pos">-</div>
+    <h2>4つの車輪への指令</h2><div class="num" id="wheels">-</div>
+    <h2>センサーを手で押す</h2>
+    <div id="sensors"></div>
+    <div class="hint">ふだんは、壁に当たるとリミットスイッチが入るように計算しています。ここで押すと、その値を上書きします。</div>
+    <h2>各ノードのログ</h2><div id="log"></div>
+  </details>
+</div>
+
+<div class="col" id="codecol">
+  <div class="coltitle">いま動いているコード</div>
+  <div class="code small" id="code_tm"><div class="head"><div class="role">判断　task_manager</div><div class="cap"></div><div class="file"></div></div><pre></pre></div>
+  <div class="code big" id="code_act"><div class="head"><div class="role">動作</div><div class="cap"></div><div class="file"></div></div><pre></pre></div>
+</div>
+
+<script src="replay.js"></script>
+<script src="court.js"></script>
+<script>
+// ================= コート =================
+const cv = document.getElementById('cv'), g = cv.getContext('2d');
+const ROWS = GRID.length, COLS = GRID[0].length, CELL = 100, PAD = 10;
+let S = 1;
+function fit() {
+  const h = Math.max(420, window.innerHeight - 36 - 24 - 34), dpr = window.devicePixelRatio || 1;
+  S = (h - PAD * 2) / (ROWS * CELL);
+  const w = COLS * CELL * S + PAD * 2;
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  cv.width = w * dpr; cv.height = h * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cv._h = h;
+}
+
+// 表示の倍率と原点。「追う」のときはロボットの近くを拡大する
+let follow = true, Z = 1, K = 1, OX = PAD, OY = 0;
+const X = mm => OX + mm * K, Y = mm => OY - mm * K;   // y は上向き
+function camera() {
+  const w = parseFloat(cv.style.width), h = cv._h, target = (follow && shown) ? 2.4 : 1;
+  Z += (target - Z) * 0.12; K = S * Z;
+  const vw = (w - PAD * 2) / K, vh = (h - PAD * 2) / K, cw = COLS * CELL, ch = ROWS * CELL;
+  let cx = shown ? shown.x : cw / 2, cy = shown ? shown.y : ch / 2;
+  cx = Math.min(Math.max(cx, vw / 2), cw - vw / 2); cy = Math.min(Math.max(cy, vh / 2), ch - vh / 2);
+  OX = w / 2 - cx * K; OY = h / 2 + cy * K;
+}
+const Y27 = COURT === '2027';      // 地図、行き先（PLACES）、区画（ZONES）は court.js から来る
+let pose = null, shown = null, cmd = [0, 0, 0, 0], blocked = false, holding = false, trail = [], route = [];
+// 車輪の取り付け角（wheel_control.cpp の calc_wheel_trans と同じ並び：右前、左前、右後、左後）
+const WA = [3 * Math.PI / 4, -3 * Math.PI / 4, Math.PI / 4, -Math.PI / 4];
+
+function draw() {
+  camera();
+  const W = COLS * CELL * K, H = ROWS * CELL * K;
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.fillStyle = '#fbfaf7'; g.fillRect(X(0), Y(ROWS * CELL), W, H);
+  g.strokeStyle = '#efede7'; g.lineWidth = 1; g.beginPath();           // 500mmごとの目盛り
+  for (let c = 0; c <= COLS; c += 5) { g.moveTo(X(c * CELL), Y(0)); g.lineTo(X(c * CELL), Y(ROWS * CELL)); }
+  for (let r = 0; r <= ROWS; r += 5) { g.moveTo(X(0), Y(r * CELL)); g.lineTo(X(COLS * CELL), Y(r * CELL)); }
+  g.stroke();
+  g.fillStyle = '#e4e1d9';
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++)
+    if (GRID[r][c] === 1) g.fillRect(X(c * CELL), Y((r + 1) * CELL), CELL * K + 0.6, CELL * K + 0.6);
+
+  ZONES.forEach(([name, x0, y0, x1, y1, color]) => {
+    g.globalAlpha = 0.55; g.fillStyle = color; g.fillRect(X(x0), Y(y1), (x1 - x0) * K, (y1 - y0) * K); g.globalAlpha = 1;
+    if ((x1 - x0) * K > 46) { g.fillStyle = 'rgba(22,26,34,.55)'; g.font = '10.5px -apple-system, "Hiragino Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, X((x0 + x1) / 2), Y((y0 + y1) / 2)); g.textAlign = 'left'; }
+  });
+  SPOTS.forEach(([x, y]) => { g.fillStyle = '#2c7d46'; g.fillRect(X(x), Y(y + 500), 500 * K, 500 * K); });
+  if (route.length) {
+    g.strokeStyle = '#f0a202'; g.lineWidth = 2.5; g.setLineDash([7, 5]); g.lineCap = 'round'; g.beginPath();
+    route.forEach((p, i) => i ? g.lineTo(X(p.x), Y(p.y)) : g.moveTo(X(p.x), Y(p.y)));
+    g.stroke(); g.setLineDash([]);
+    const e = route[route.length - 1];
+    g.fillStyle = '#f0a202'; g.beginPath(); g.arc(X(e.x), Y(e.y), 5, 0, 6.3); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
+  }
+  if (trail.length > 1) {
+    g.strokeStyle = '#8db4ff'; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath();
+    trail.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])));
+    g.stroke();
+  }
+  g.font = '600 11.5px -apple-system, "Hiragino Sans", sans-serif'; g.textBaseline = 'middle';
+  PLACES.forEach(([name, x, y, side, dy = 0]) => {
+    const w = g.measureText(name).width + 14, bx = side > 0 ? X(x) + 8 : X(x) - 8 - w;
+    g.fillStyle = '#161a22'; g.beginPath(); g.arc(X(x), Y(y), 2.5, 0, 6.3); g.fill();
+    g.fillStyle = 'rgba(22,26,34,.86)'; g.beginPath(); g.roundRect(bx, Y(y) - 10 + dy, w, 20, 10); g.fill();
+    g.fillStyle = '#fff'; g.fillText(name, bx + 7, Y(y) + 0.5 + dy);
+  });
+
+  if (pose) {
+    if (!shown) shown = { ...pose };
+    shown.x += (pose.x - shown.x) * 0.35; shown.y += (pose.y - shown.y) * 0.35;   // 表示をなめらかにする
+    let dth = pose.th - shown.th; if (dth > 180) dth -= 360; if (dth < -180) dth += 360; shown.th += dth * 0.35;
+    const px = X(shown.x), py = Y(shown.y), r = 300 * K, th = shown.th * Math.PI / 180;
+    g.save(); g.translate(px, py);
+    g.shadowColor = 'rgba(31,94,255,.35)'; g.shadowBlur = 14;
+    g.save(); g.rotate(-th);
+    g.fillStyle = '#1f5eff'; g.beginPath(); g.roundRect(-r, -r, r * 2, r * 2, r * 0.32); g.fill();
+    g.restore(); g.shadowBlur = 0;
+    if (blocked) { g.strokeStyle = '#d8433b'; g.lineWidth = 2.5; g.save(); g.rotate(-th); g.beginPath(); g.roundRect(-r - 3, -r - 3, r * 2 + 6, r * 2 + 6, r * 0.36); g.stroke(); g.restore(); }
+    // 車輪と、車輪が床を押す向き（指令の大きさに比例）
+    WA.forEach((a, i) => {
+      const drive = a + th + Math.PI, pos = drive - Math.PI / 2;           // 進む向きと取り付け位置
+      const wx = Math.cos(pos) * r * 0.98, wy = -Math.sin(pos) * r * 0.98;
+      const ux = Math.cos(drive), uy = -Math.sin(drive);
+      g.strokeStyle = '#0b1f5c'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath();
+      g.moveTo(wx - ux * 5, wy - uy * 5); g.lineTo(wx + ux * 5, wy + uy * 5); g.stroke();
+      const len = Math.max(-30, Math.min(30, cmd[i] / 45)) * Math.sqrt(Z);
+      if (Math.abs(len) > 1.5) {
+        g.strokeStyle = '#d8433b'; g.lineWidth = 2; g.beginPath(); g.moveTo(wx, wy); g.lineTo(wx + ux * len, wy + uy * len); g.stroke();
+        g.fillStyle = '#d8433b'; g.beginPath(); g.arc(wx + ux * len, wy + uy * len, 2.4, 0, 6.3); g.fill();
+      }
+    });
+    if (holding) { g.fillStyle = '#f0a202'; g.beginPath(); g.arc(0, 0, r * 0.38, 0, 6.3); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); }
+    g.restore();
+  }
+  if (Z > 1.15 && shown) {            // 拡大中は、全体の中での位置を右上に小さく出す
+    const mw = 54, mh = mw * ROWS / COLS, mx = parseFloat(cv.style.width) - mw - 14, my = 14, k = mw / (COLS * CELL);
+    g.fillStyle = 'rgba(255,255,255,.92)'; g.strokeStyle = '#d5d1c7'; g.lineWidth = 1;
+    g.beginPath(); g.roundRect(mx - 4, my - 4, mw + 8, mh + 8, 6); g.fill(); g.stroke();
+    g.fillStyle = '#e4e1d9';
+    for (let r = 0; r < ROWS; r += 2) for (let c = 0; c < COLS; c += 2)
+      if (GRID[r][c] === 1) g.fillRect(mx + c * CELL * k, my + mh - (r + 2) * CELL * k, CELL * k * 2 + 0.3, CELL * k * 2 + 0.3);
+    g.fillStyle = '#1f5eff'; g.beginPath(); g.arc(mx + shown.x * k, my + mh - shown.y * k, 3.2, 0, 6.3); g.fill();
+  }
+  requestAnimationFrame(draw);
+}
+
+document.getElementById('b_view').onclick = e => { follow = !follow; e.target.textContent = follow ? '全体を見る' : 'ロボットを追う'; };
+
+// ================= いま動いているコード =================
+const SRC = {};
+async function load(path) {
+  if (!(path in SRC)) { try { const r = await fetch('src/' + path); SRC[path] = r.ok ? (await r.text()).split('\n') : null; } catch (e) { SRC[path] = null; } }
+  return SRC[path];
+}
+function block(lines, anchor) {                     // anchor の行から、対応する } までを取り出す
+  const s = lines.findIndex(l => l.includes(anchor));
+  if (s < 0) return null;
+  let depth = 0, started = false;
+  for (let i = s; i < lines.length; i++) {
+    for (const ch of lines[i].replace(/\/\/.*$/, '').replace(/"[^"]*"/g, '')) {
+      if (ch === '{') { depth++; started = true; } else if (ch === '}') depth--;
+    }
+    if (started && depth === 0) return [s, i];
+  }
+  return [s, Math.min(lines.length - 1, s + 40)];
+}
+const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function paint(line) {
+  const m = line.match(/^(.*?)(\/\/.*)$/); let code = m ? m[1] : line, com = m ? m[2] : '';
+  code = esc(code).replace(/("[^"]*")|\b(if|else|switch|case|break|return|for|while|auto|void|float|int|bool|const|static|std|this|true|false)\b|\b(\d+\.?\d*f?)\b|\b(send_move|send_wheel|send_arm|send_lift|calc_wheel_trans|calc_wheel_rot|wheel_regulator|find_look_ahead|succeed)\b/g,
+    (x, s, k, d, h) => s ? '<span class="s">' + s + '</span>' : k ? '<span class="k">' + k + '</span>' : d ? '<span class="d">' + d + '</span>' : '<span class="hl">' + h + '</span>');
+  return code + (com ? '<span class="c">' + esc(com) + '</span>' : '');
+}
+async function show(cardId, spec) {
+  const card = document.getElementById(cardId);
+  if (card._key === spec.file + spec.anchor) { card.querySelector('.cap').textContent = spec.cap; return; }
+  card._key = spec.file + spec.anchor;
+  if (spec.role) card.querySelector('.role').textContent = spec.role;
+  card.querySelector('.cap').textContent = spec.cap;
+  const lines = await load(spec.file), pre = card.querySelector('pre');
+  if (!lines) { card.querySelector('.file').textContent = spec.file + '（読み込めませんでした）'; pre.innerHTML = ''; return; }
+  const b = block(lines, spec.anchor);
+  if (!b) { card.querySelector('.file').textContent = spec.file; pre.innerHTML = ''; return; }
+  card.querySelector('.file').textContent = spec.file + '　' + (b[0] + 1) + '〜' + (b[1] + 1) + '行';
+  const indent = Math.min(...lines.slice(b[0], b[1] + 1).filter(l => l.trim()).map(l => l.match(/^\s*/)[0].replace(/\t/g, '  ').length));
+  pre.innerHTML = lines.slice(b[0], b[1] + 1).map((l, i) =>
+    '<span class="ln" data-n="' + (b[0] + 1 + i) + '">' + paint(l.replace(/\t/g, '  ').slice(indent)) + '</span>').join('');
+  pre.scrollTop = 0;
+  card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+}
+const TM = 'task_manager/src/task_manager_node.cpp', WC = 'wheel_control/src/wheel_control.cpp', RG = 'route_generation/src/route_generation_node.cpp';
+const CODE = {
+  idle:   [{ file: TM, anchor: 'case State::Idle:', cap: '開始のボタンを待ち、押されたら最初の状態へ進む。' },
+           { file: WC, anchor: 'void manual_control()', role: '動作　wheel_control', cap: '手動の操作。OKが押されるまで、ボタンとスティックで動かす。' }],
+  toRack: [{ file: TM, anchor: 'case State::Go_HeadRack:', cap: '選ばれたヘッドの位置に合わせて、行き先を決めて移動を頼む。' },
+           { file: WC, anchor: 'void auto_control()', role: '動作　wheel_control', cap: '経路の少し先の点を目標にして、ずれに応じた強さで車輪を回す（PID制御）。' }],
+  getHead:[{ file: TM, anchor: 'case State::Get_Head:', cap: '足回りに「ヘッドを取る動き」を頼む。' },
+           { file: WC, anchor: 'void get_head_control()', role: '動作　wheel_control', cap: '棚に押し当て、スイッチが両方入ったら横に滑る。ヘッドに触れたら止まる。' }],
+  toAsm:  [{ file: TM, anchor: 'case State::Go_Assembly:', cap: '合体場所への移動を頼む。' },
+           { file: WC, anchor: 'void auto_control()', role: '動作　wheel_control', cap: '経路の少し先の点を目標にして、ずれに応じた強さで車輪を回す（PID制御）。' }],
+  waitAsm:[{ file: TM, anchor: 'case State::Wait_Assembly:', cap: '足回りに「合体を待つ動き」を頼む。' },
+           { file: WC, anchor: 'void wait_assembly_control()', role: '動作　wheel_control', cap: '壁に当たるまでゆっくり進み、ヘッドが手を離れるまで待つ。' }],
+  waitR1: [{ file: TM, anchor: 'case State::Wait_R1_Exit_Mc:', cap: 'R1のブックの数に応じて3〜45秒待ってから、次へ進む。' },
+           { file: WC, anchor: 'void stay_control()', role: '動作　wheel_control', cap: 'その場にとどまる。' }],
+  mf:     [{ file: TM, anchor: 'case State::MF_DecideAction:', cap: 'MFでの命令を1つずつ実行する。命令がなければアリーナへ向かう。' },
+           { file: RG, anchor: 'RouteNode::route_generate_a_star(Pos2D start, Pos2D goal)', role: '動作　route_generation', cap: '格子の地図の上で、入れない所を避ける道を探す（A*探索）。' }],
+};
+CODE.y27 = [{ file: RG, anchor: 'RouteNode::route_generate_a_star(Pos2D start, Pos2D goal)', role: '経路　route_generation', cap: '格子の地図の上で、入れない所を避ける道を探す（A*探索）。2026年のコードのまま。' },
+            { file: WC, anchor: 'void auto_control()', role: '動作　wheel_control', cap: '経路の少し先の点を目標にして、ずれに応じた強さで車輪を回す（PID制御）。2026年のコードのまま。' }];
+function code(key) { if (Y27) key = 'y27'; show('code_tm', CODE[key][0]); show('code_act', CODE[key][1]); }
+code('idle');
+
+fit(); window.addEventListener('resize', fit); draw();
+
+// ================= いましていること =================
+const STEPS = ['ヘッドの棚へ移動する', 'ヘッドを取る', '合体場所へ移動する', 'R1にヘッドを渡す', 'MF（段差の区画）を通ってアリーナへ行く', 'ラックにブックを置く'];
+const stepsEl = document.getElementById('steps');
+STEPS.forEach((t, i) => { const li = document.createElement('li'); li.innerHTML = '<span class="n">' + (i + 1) + '</span><span>' + t + '</span>'; stepsEl.appendChild(li); });
+let cur = -1;
+function setStep(i, fail) { cur = i; [...stepsEl.children].forEach((li, k) => { li.className = k < i ? 'done' : (k === i ? (fail ? 'fail' : 'cur') : ''); }); }
+const nowEl = document.getElementById('now');
+function say(txt, why, cls) { document.getElementById('nowtxt').textContent = txt; document.getElementById('nowwhy').textContent = why || ''; nowEl.className = cls || ''; }
+const NAMES = { head_rack: 'ヘッドの棚', assembly: '合体場所', mf_entrance: 'MFの入口', arena: 'アリーナ', rack_info: 'ラック前', rack: 'ラック' };
+const placeName = a => NAMES[a.replace(/_\d$/, '')] || a;
+
+function onLog(node, msg) {
+  let m;
+  if (Y27) {
+    if (node === 'goto_node' && (m = msg.match(/^行き先: (\S+)/))) say(destName(m[1]) + 'へ移動しています', '道（黄色の点線）を計算し、それに沿って4つの車輪を回しています。経路計算と足回りは2026年のコードのままです。');
+    else if (node === 'goto_node' && msg === '着きました') { recording = false; say('着きました', '次の行き先を押してください。'); }
+    else if (node === 'route_generation_node' && /No Route Found/.test(msg)) { recording = false; say('道が見つかりませんでした', 'いまの位置か行き先が、地図の「入れない所」に近すぎる可能性があります。', 'stop'); }
+    return;
+  }
+  if (node === 'route_generation_node' && (m = msg.match(/Generated route to (\S+)/))) {
+    const goal = m[1], k = goal.startsWith('head_rack') ? 0 : goal === 'assembly' ? 2 : goal.startsWith('rack') ? 5 : 4;
+    setStep(k); code(k === 0 ? 'toRack' : k === 2 ? 'toAsm' : 'mf');
+    say(placeName(goal) + 'へ移動しています', '道（黄色の点線）を計算し、それに沿って4つの車輪を回しています。赤い線は車輪が床を押す向きと強さです。');
+  } else if (node === 'route_generation_node' && /No Route Found/.test(msg)) {
+    setStep(Math.max(cur, 4), true); code('mf');
+    say('MFの手前で止まりました', 'MF（段差の区画）の進み方は、実機では操作画面からブックの配置を入力して決めます。この画面では未入力なので、区画を飛ばそうとして道が見つかりません。段差を越える動きは、まだ計算に入れていません。', 'stop');
+  } else if (node === 'wheel_node' && (m = msg.match(/Wheel Action Executing: (\S+)/))) {
+    if (m[1] === 'get-head') { recording = false; setStep(1); code('getHead'); say('ヘッドを取っています', '棚に押し当て、横に滑りながら、ヘッドがセンサーに触れるのを待っています。', 'wait'); }
+    else if (m[1] === 'wait-assembly') { setStep(3); code('waitAsm'); say('R1にヘッドを渡しています', '合体場所で壁に当て、R1がヘッドを受け取るのを待っています。', 'wait'); }
+    else if (m[1] === 'manual' && cur < 0) { code('idle'); say('位置合わせを待っています', '実機ではここで人が位置を直してOKを押します。この画面では自動でOKを押します。', 'wait'); }
+  } else if (node === 'task_manager_node' && /Wheel Action wait-assembly/.test(msg)) {
+    setStep(4); code('waitR1'); say('R1が出ていくのを待っています', '決まった秒数だけ待ってから、次の区画へ進みます。', 'wait');
+  }
+}
+
+// ================= 通信 =================
+const ros = new ROSLIB.Ros({ url: 'ws://' + location.hostname + ':9090' });
+const conn = document.getElementById('conn');
+ros.on('connection', () => { conn.textContent = '記録を再生'; conn.className = 'ok'; });
+ros.on('close', () => { conn.textContent = '未接続'; conn.className = ''; });
+
+new ROSLIB.Topic({ ros, name: '/sim/view', messageType: 'std_msgs/msg/String' }).subscribe(m => {
+  const v = m.data.split(',').slice(0, 9).map(Number);
+  pose = { x: v[0], y: v[1], th: v[2] }; cmd = v.slice(3, 7); blocked = v[7] === 1; holding = v[8] === 1;
+  let last = trail[trail.length - 1];
+  if (last && Math.hypot(last[0] - v[0], last[1] - v[1]) > 800) { trail = []; last = null; shown = null; }   // 位置が飛んだら跡を消す
+  if (!last || Math.hypot(last[0] - v[0], last[1] - v[1]) > 20) { trail.push([v[0], v[1]]); if (trail.length > 4000) trail.shift(); }
+  record(v[0], v[1]);
+  document.getElementById('pos').textContent = 'x ' + v[0].toFixed(0) + ' mm　y ' + v[1].toFixed(0) + ' mm　向き ' + v[2].toFixed(1) + '°' + (blocked ? '　壁に当たっています' : '') + (holding ? '　ヘッドを持っています' : '');
+  document.getElementById('wheels').textContent = ['右前', '左前', '右後', '左後'].map((n, i) => n + ' ' + cmd[i]).join('　');
+});
+new ROSLIB.Topic({ ros, name: '/msg/route', messageType: 'robotism_msgs/msg/Route' }).subscribe(m => { route = m.route; });
+
+const logEl = document.getElementById('log'), recent = [];
+new ROSLIB.Topic({ ros, name: '/rosout', messageType: 'rcl_interfaces/msg/Log' }).subscribe(m => {
+  onLog(m.name, m.msg);
+  if (m.name === 'rosbridge_websocket' || (m.name === 'wheel_node' && /^(now:|fr=)/.test(m.msg))) return;
+  const line = m.name.replace('_node', '') + ': ' + m.msg;
+  if (recent.includes(line)) return;
+  recent.push(line); if (recent.length > 8) recent.shift();
+  logEl.textContent += line + '\n';
+  if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-15000);
+  logEl.scrollTop = logEl.scrollHeight;
+});
+
+// ================= 調整 =================
+// wheel_control に足したパラメーター（patches/wheel_pid_params.patch）を、画面から変える
+const PID = [
+  ['並進（まっすぐ進む動き）'],
+  ['kp_trans', '強さ P', 0, 40, 0.5, 13], ['ki_trans', 'ためる I', 0, 1, 0.01, 0.1], ['kd_trans', '抑える D', 0, 400, 5, 200],
+  ['回転（向きを合わせる動き）'],
+  ['kp_rot', '強さ P', 0, 2, 0.05, 0.5], ['ki_rot', 'ためる I', 0, 0.1, 0.005, 0.01], ['kd_rot', '抑える D', 0, 60, 1, 25],
+];
+const setParam = new ROSLIB.Service({ ros, name: '/wheel_node/set_parameters', serviceType: 'rcl_interfaces/srv/SetParameters' });
+const getParam = new ROSLIB.Service({ ros, name: '/wheel_node/get_parameters', serviceType: 'rcl_interfaces/srv/GetParameters' });
+// 最後の数字は wheel_control.cpp に書いてある元の値
+const defaults = {}, inputs = {}, sdv = document.getElementById('sliders');
+const fmt = (v, step) => Number(v).toFixed(step < 0.01 ? 3 : step < 0.1 ? 2 : step < 1 ? 1 : 0);
+PID.forEach(([name, label, min, max, step, def]) => {
+  if (label === undefined) { const g = document.createElement('div'); g.className = 'grp'; g.textContent = name; sdv.appendChild(g); return; }
+  defaults[name] = def;
+  const row = document.createElement('div'); row.className = 'sl';
+  row.innerHTML = '<label>' + label + '</label><input type="range" min="' + min + '" max="' + max + '" step="' + step + '" disabled><output>-</output>';
+  const inp = row.querySelector('input'), out = row.querySelector('output');
+  inp.oninput = () => {
+    out.textContent = fmt(inp.value, step); out.classList.toggle('chg', Math.abs(Number(inp.value) - def) > 1e-6);
+    setParam.callService(new ROSLIB.ServiceRequest({ parameters: [{ name, value: { type: 3, double_value: Number(inp.value) } }] }), () => {});
+  };
+  inputs[name] = { inp, out, step }; sdv.appendChild(row);
+});
+function loadParams() {
+  const names = Object.keys(inputs);
+  getParam.callService(new ROSLIB.ServiceRequest({ names }), res => {
+    names.forEach((n, i) => {
+      const v = res.values[i].double_value, o = inputs[n];
+      o.inp.disabled = false; o.inp.value = v; o.out.textContent = fmt(v, o.step); o.out.classList.toggle('chg', Math.abs(v - defaults[n]) > 1e-6);
+    });
+  }, () => setTimeout(loadParams, 1500));
+}
+ros.on('connection', loadParams);
+document.getElementById('b_def').onclick = () => Object.keys(defaults).forEach(n => { inputs[n].inp.value = defaults[n]; inputs[n].inp.oninput(); });
+
+// ヘッドの棚までの残りの距離を、走り出してからの秒数で記録する。前回の走行と重ねて比べる
+let target = [600, 620];     // 2026年はヘッドの棚。2027年は押した行き先
+let runNow = [], runPrev = [], runT0 = null, recording = false;
+function startRun() { if (runNow.length > 5) runPrev = runNow; runNow = []; runT0 = performance.now(); recording = true; }
+function record(x, y) {
+  if (!recording) return;
+  const t = (performance.now() - runT0) / 1000;
+  runNow.push([t, Math.hypot(x - target[0], y - target[1])]);
+  if (t > 60) recording = false;
+}
+const ch = document.getElementById('chart'), cg = ch.getContext('2d');
+function drawChart() {
+  const dpr = window.devicePixelRatio || 1, w = ch.clientWidth, h = ch.clientHeight;
+  if (ch.width !== w * dpr) { ch.width = w * dpr; ch.height = h * dpr; }
+  cg.setTransform(dpr, 0, 0, dpr, 0, 0); cg.clearRect(0, 0, w, h);
+  const L = 40, B = 18, T = 6, R = 8, all = runPrev.concat(runNow);
+  const TMAX = Math.max(6, Math.ceil(Math.max(0, ...all.map(p => p[0])) / 3) * 3), DMAX = Math.max(900, Math.ceil(Math.max(0, ...all.map(p => p[1])) / 900) * 900);
+  const px = t => L + (w - L - R) * t / TMAX, py = d => T + (h - T - B) * (1 - Math.min(d, DMAX) / DMAX);
+  cg.font = '10.5px -apple-system, sans-serif'; cg.fillStyle = '#8a909c'; cg.strokeStyle = '#ece9e2'; cg.lineWidth = 1;
+  [0, DMAX / 3, DMAX * 2 / 3, DMAX].forEach(d => { cg.beginPath(); cg.moveTo(L, py(d)); cg.lineTo(w - R, py(d)); cg.stroke(); cg.textAlign = 'right'; cg.textBaseline = 'middle'; cg.fillText(d, L - 6, py(d)); });
+  [0, TMAX / 3, TMAX * 2 / 3, TMAX].forEach(t => { cg.textAlign = 'center'; cg.textBaseline = 'top'; cg.fillText(t + '秒', px(t), h - B + 4); });
+  const line = (pts, color, width) => {
+    if (pts.length < 2) return;
+    cg.strokeStyle = color; cg.lineWidth = width; cg.lineJoin = 'round'; cg.beginPath();
+    pts.forEach(([t, d], i) => i ? cg.lineTo(px(t), py(d)) : cg.moveTo(px(t), py(d))); cg.stroke();
+  };
+  line(runPrev, '#b9bdc6', 2); line(runNow, '#1f5eff', 2.5);
+  if (runNow.length) { const [t, d] = runNow[runNow.length - 1]; cg.fillStyle = '#1f5eff'; cg.beginPath(); cg.arc(px(t), py(d), 3.5, 0, 6.3); cg.fill(); }
+  requestAnimationFrame(drawChart);
+}
+drawChart();
+
+// 操作画面の代わり。実機の操作画面と同じ /msg/web_controller を20Hzで送る
+const state = { emg: false, ok: false };
+const web = new ROSLIB.Topic({ ros, name: '/msg/web_controller', messageType: 'robotism_msgs/msg/WebController' });
+setInterval(() => { const m = Object.assign({}, state); m['head_' + document.getElementById('head').value] = true; web.publish(new ROSLIB.Message(m)); }, 50);
+const resetPub = new ROSLIB.Topic({ ros, name: '/sim/reset', messageType: 'std_msgs/msg/String' });
+function pressOk() { state.ok = true; startRun(); setTimeout(() => { state.ok = false; }, 300); }
+document.getElementById('b_start').onclick = () => { state.emg = true; setStep(-1); say('走り出します', ''); setTimeout(pressOk, 1500); };
+document.getElementById('b_stop').onclick = () => { state.emg = false; say('止めました', '「スタート」でもう一度走ります。位置を戻すときは「最初から」。', 'stop'); };
+document.getElementById('b_reset').onclick = () => {
+  state.emg = false; trail = []; route = []; shown = null; setStep(-1); code('idle'); recording = false;
+  resetPub.publish(new ROSLIB.Message({ data: 'start' }));
+  if (Y27) say('行き先を待っています', '下の行き先を押すと走り出します。'); else say('開始を待っています', '「スタート」を押すと自動で走り出します。');
+};
+
+// 2027年のコート：判断のノードがまだ無いので、行き先を押して経路計算と足回りを動かす
+const destName = key => (PLACES.find(p => p[5] === key) || [key])[0];
+if (Y27) {
+  document.body.classList.add('y27');
+  document.getElementById('title').textContent = '2027年のコート';
+  document.getElementById('lead').textContent = 'NHK学生ロボコン2027のコート（同じ仕様の予定のABUロボコン2027の寸法図から作成）の上で、2026年の経路計算と足回りのコードをそのまま動かしています。行き先を押すと、自動のロボット（赤側）がそこへ走ります。ここで動いているのは、手元のPCで実際にコードを走らせた記録の再生です。';
+  document.getElementById('chartcap').textContent = '縦：行き先までの残りの距離（mm）　横：走り出してからの秒数';
+  say('行き先を待っています', '下の行き先を押すと走り出します。');
+  const gotoPub = new ROSLIB.Topic({ ros, name: '/sim/goto', messageType: 'std_msgs/msg/String' }), dv = document.getElementById('dests');
+  PLACES.forEach(([label, x, y, , , key]) => {
+    const b = document.createElement('button'); b.textContent = label;
+    b.onclick = () => {
+      state.emg = true; target = [x, y]; [...dv.children].forEach(c => c.classList.toggle('cur', c === b));
+      setTimeout(() => { startRun(); gotoPub.publish(new ROSLIB.Message({ data: key })); }, 400);
+    };
+    dv.appendChild(b);
+  });
+}
+
+const sens = {}, sensPub = new ROSLIB.Topic({ ros, name: '/sim/sensors', messageType: 'std_msgs/msg/String' }), sdiv = document.getElementById('sensors');
+['ls1', 'ls2', 'ls3', 'ls4', 'photo1', 'photo2', 'photo3', 'photo4', 'photo5', 'photo6', 'photo7', 'photo8'].forEach(n => {
+  const b = document.createElement('button'); b.textContent = n;
+  b.onclick = () => { if (sens[n]) delete sens[n]; else sens[n] = true; b.classList.toggle('on', !!sens[n]); };
+  sdiv.appendChild(b);
+});
+setInterval(() => sensPub.publish(new ROSLIB.Message({ data: JSON.stringify(sens) })), 200);
+</script>
+</body>
+</html>
